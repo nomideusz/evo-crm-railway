@@ -1,7 +1,7 @@
 # EvoFlow's event store. Stock image plus one config file that keeps it small:
 # logs go to the console instead of 10 x 1 GB files on the container disk, and
 # the system tables that record ClickHouse's own metrics every second are off.
-FROM clickhouse/clickhouse-server:26.3.77.6
+FROM clickhouse/clickhouse-server:26.3.81.11
 
 COPY railway.xml /etc/clickhouse-server/config.d/railway.xml
 # The stock file listens on :: and 0.0.0.0; on Railway :: is already
