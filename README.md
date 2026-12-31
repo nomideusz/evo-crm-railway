@@ -11,13 +11,13 @@ This is an unofficial template. It is not made, endorsed or supported by Evoluti
 Evo CRM is a set of microservices behind an nginx gateway. This template runs fifteen services and a bucket:
 
 - **Frontend**: the official `evoapicloud/evo-ai-frontend-community:1.2.0` image, the web app you log in to.
-- **Gateway**: the official `evo-crm-gateway:1.1.0` image with a small patch: it resolves service names on Railway's private network, sees real client IPs for its rate limits, and adds a `/evoflow` route so the Campaigns page can reach EvoFlow from the browser.
+- **Gateway**: the official `evo-crm-gateway:1.1.0` image with a small patch: it resolves service names on Railway's private network, sees real client IPs for its rate limits, adds a `/evoflow` route so the Campaigns page can reach EvoFlow from the browser, and refuses Brotli-compressed request bodies.
 - **Auth** and **Auth-Worker**: users, roles, sessions, OAuth and MFA (Rails + Sidekiq).
 - **CRM** and **CRM-Worker**: conversations, contacts, channels, pipelines, automations (Rails + Sidekiq).
 - **Core**: AI agents, folders, API keys and MCP servers (Go).
 - **Processor**: runs the AI agents (Python, Google ADK + LiteLLM).
 - **Bot-Runtime**: the bot pipeline between the inbox and the agents (Go).
-- **EvoFlow**: segments, journeys and campaigns (NestJS), with **ClickHouse** for contact events and **RabbitMQ 4.4** as its broker.
+- **EvoFlow**: segments, journeys and campaigns (the official `evo-flow-community:1.2.0` image on a current Node.js 22), with **ClickHouse** for contact events and **RabbitMQ 4.4** as its broker.
 - **Evolution-API**: the official `evoapicloud/evolution-api:v2.3.8` image, pre-wired so a new WhatsApp channel connects to it without any URL or key to copy.
 - **Postgres 16 with pgvector** and **Redis 7**, each with its own volume.
 - **A Railway bucket** for attachments, avatars and chat media.
@@ -56,6 +56,8 @@ Migrations run on boot: Auth first, then the CRM waits for Auth's health check b
 **Email (optional).** Without SMTP, everything works except emails (password resets, invitations by email). To send email, fill in the optional `SMTP_ADDRESS`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_DOMAIN` and `MAILER_SENDER_EMAIL` variables on the Auth service; Auth-Worker, CRM and CRM-Worker read them from there. Railway only allows outbound SMTP on the Pro plan.
 
 **Custom domains.** The Frontend and Gateway each have a domain. If you add your own, update the variables built from them and redeploy: `FRONTEND_URL`, `BACKEND_URL` and `CORS_ORIGINS` on Auth and CRM, the `VITE_*` variables on Frontend, `APP_URL` and `API_URL` on Processor, and `MEDIA_HOST_ALLOWLIST` on Bot-Runtime.
+
+**Security update of 2026-12-31: accept the Gateway and EvoFlow updates.** Deploys from before this date run EvoFlow on Node.js 20.20.2, which has CVE-2026-111497: a crafted Brotli-compressed request can corrupt the server's memory and may let someone run code. EvoFlow unpacks a request before it checks who sent it, and the public Gateway passes `/evoflow` requests on, so no login is needed. Both services build from this repo, so Railway shows an update for each: accept both. The Gateway then answers 415 to request bodies in Brotli or any encoding other than gzip and deflate, and EvoFlow runs on Node.js 22.24.0. No data changes, so there is nothing to back up for this step, and both services can be rolled back from their Deployments tab. If you turned updates off or ejected from the template, copy the change from [this repo](https://github.com/two-workspaces/evo-crm). If you gave EvoFlow its own public domain, remove it: requests there don't pass the Gateway.
 
 **Upgrading to 1.2.0 and ClickHouse 26.3.** Deploys from before December 2026 run Evo 1.1.0 and ClickHouse 25.12, which is end-of-life and has CVE-2026-116366 (remote code execution without a login; here ClickHouse is reachable only on the private network). ClickHouse and EvoFlow build from this repo, so Railway offers them as updates: accept both. The other services are image-sourced: in Settings → Source, change the tag from `1.1.0` to `1.2.0` on Frontend, Auth, Auth-Worker, CRM, CRM-Worker, Core, Processor and Bot-Runtime, then deploy. The Gateway stays on `1.1.0` (there is no 1.2.0 gateway). The CRM migrates itself on boot (it drops the unused `mentions` table). ClickHouse opens existing data as is, but a 26.3 server can't be taken back to 25.12. 1.2.0 also enforces single sign-in at once: signing in again ends your other sessions immediately.
 
